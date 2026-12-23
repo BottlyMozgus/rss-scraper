@@ -13,6 +13,9 @@ type FetchOptions struct {
 	// Headers are set on the request after the defaults, so they override
 	// User-Agent and Accept.
 	Headers http.Header
+	// Browser renders the page in headless Chromium instead of a plain
+	// HTTP GET. Fails with ErrExtract when no browser is configured.
+	Browser bool
 }
 
 // ParseHeaderLine splits one "Name: value" rule line. It rejects lines

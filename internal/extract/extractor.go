@@ -90,12 +90,13 @@ func (e *Extractor) Extract(ctx context.Context, articleURL string) (Result, err
 }
 
 // FetchPage fetches pageURL the way Extract does for rule (nil = no rule):
-// with the rule's request headers. Callers that fetch a page and then run
+// with the rule's request headers and fetch mode. Callers that fetch a page and then run
 // ExtractBody (the rule picker) use it so previews match refreshes.
 func (e *Extractor) FetchPage(ctx context.Context, pageURL string, rule *model.SiteRule) ([]byte, error) {
 	var opts FetchOptions
 	if rule != nil {
 		opts.Headers = HeadersFromLines(rule.RequestHeaders)
+		opts.Browser = rule.FetchMode == model.FetchModeBrowser
 	}
 	return e.fetcher.FetchWith(ctx, pageURL, opts)
 }
