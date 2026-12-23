@@ -80,13 +80,24 @@ func (e *Extractor) Extract(ctx context.Context, articleURL string) (Result, err
 	}
 
 	// 2. Fetch HTML.
-	body, err := e.fetcher.Fetch(ctx, fetchURL)
+	body, err := e.FetchPage(ctx, fetchURL, rule)
 	if err != nil {
 		return Result{}, err // ErrRateLimited and ErrExtract passthrough
 	}
 
 	// 3. The shared pipeline does the rest.
 	return e.extractBody(body, fetchURL, articleURL, rule)
+}
+
+// FetchPage fetches pageURL the way Extract does for rule (nil = no rule):
+// with the rule's request headers. Callers that fetch a page and then run
+// ExtractBody (the rule picker) use it so previews match refreshes.
+func (e *Extractor) FetchPage(ctx context.Context, pageURL string, rule *model.SiteRule) ([]byte, error) {
+	var opts FetchOptions
+	if rule != nil {
+		opts.Headers = HeadersFromLines(rule.RequestHeaders)
+	}
+	return e.fetcher.FetchWith(ctx, pageURL, opts)
 }
 
 // ExtractBody runs the extraction pipeline on an already fetched page with

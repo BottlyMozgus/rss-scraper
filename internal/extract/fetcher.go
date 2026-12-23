@@ -121,6 +121,12 @@ func (f *Fetcher) randInt63() int64 {
 // ErrForbidden, other non-2xx to ErrExtract. Response bodies larger than
 // 5MB are truncated-failing with ErrExtract.
 func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
+	return f.FetchWith(ctx, rawURL, FetchOptions{})
+}
+
+// FetchWith is Fetch with per-request options: opts.Headers are applied
+// after the defaults and override them.
+func (f *Fetcher) FetchWith(ctx context.Context, rawURL string, opts FetchOptions) ([]byte, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("%w: bad url %q", ErrExtract, rawURL)
@@ -138,6 +144,12 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	}
 	req.Header.Set("User-Agent", f.cfg.UserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
+	for name, vals := range opts.Headers {
+		req.Header.Del(name)
+		for _, v := range vals {
+			req.Header.Add(name, v)
+		}
+	}
 
 	resp, err := f.client.Do(req)
 	if err != nil {
