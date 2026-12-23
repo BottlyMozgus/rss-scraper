@@ -490,6 +490,14 @@ func (s *Server) handlePickerSave(w http.ResponseWriter, r *http.Request) {
 	if ruleID, ok := queryID(r.PostFormValue("rule_id")); ok {
 		if existing, err := s.st.SiteRule(r.Context(), ruleID); err == nil && existing.Host == rule.Host {
 			rule.ID = existing.ID
+			// The picker form has no fetch option fields; keep the
+			// rule's own unless the post carries them.
+			if _, ok := r.PostForm["fetch_mode"]; !ok {
+				rule.FetchMode = existing.FetchMode
+			}
+			if _, ok := r.PostForm["request_headers"]; !ok {
+				rule.RequestHeaders = existing.RequestHeaders
+			}
 			if err := s.st.UpdateSiteRule(r.Context(), rule); err != nil {
 				s.renderPickerSaveError(w, r, friendlyError(err))
 				return

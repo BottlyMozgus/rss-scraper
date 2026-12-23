@@ -20,7 +20,7 @@
   <tbody>
   {{range .Rules}}
     <tr>
-      <td class="mono">{{.Host}}</td>
+      <td class="mono">{{.Host}}{{if eq .FetchMode "browser"}} <span class="badge badge-pending" title="Fetched with a headless browser">browser</span>{{end}}{{if .RequestHeaders}} <span class="badge badge-pending" title="Sends {{len .RequestHeaders}} extra request header(s)">headers</span>{{end}}</td>
       <td>{{if .ContentSelector}}<code>{{.ContentSelector}}</code>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       <td>{{if .StripSelectors}}{{len .StripSelectors}}{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       <td>
