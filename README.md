@@ -37,7 +37,7 @@ Required config (env vars):
 | `FTRSS_FETCH_SPACING` | `2s` | Min spacing between fetches to the same host. |
 | `FTRSS_FETCH_JITTER` | `3s` | Extra random delay per fetch (0 = off). |
 | `FTRSS_USER_AGENT` | `rss-scraper/1.0 ...` | User-Agent for fetches. |
-| `FTRSS_BROWSER_PATH` | auto-detect | Chromium/Chrome binary for browser fetch mode. Unset: looks up `chromium-browser`, `chromium`, `google-chrome` on `PATH`. The image sets `/usr/bin/chromium-browser`. |
+| `FTRSS_BROWSER_PATH` | auto-detect | Chromium/Chrome binary for browser fetch mode. Unset: looks up `chromium-browser`, `chromium`, `google-chrome` on `PATH`. The image ships Chromium on `PATH`, so auto-detect finds it. |
 | `FTRSS_BROWSER_TIMEOUT` | `30s` | Total time budget for one browser fetch. |
 | `FTRSS_BROWSER_WAIT` | `2s` | Extra settle time after the page's load event, before scrolling and reading the DOM. |
 | `FTRSS_BROWSER_MAX` | `2` | Concurrent browser tabs. |
