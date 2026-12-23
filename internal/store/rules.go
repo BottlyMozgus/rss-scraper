@@ -28,10 +28,11 @@ func decodeStripSelectors(s string) []string {
 func (s *Store) CreateSiteRule(ctx context.Context, r *model.SiteRule) (int64, error) {
 	now := time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO site_rules (host, content_selector, strip_selectors, url_rewrite_from, url_rewrite_to, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO site_rules (host, content_selector, strip_selectors, url_rewrite_from, url_rewrite_to,
+			fetch_mode, request_headers, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.Host, r.ContentSelector, encodeStripSelectors(r.StripSelectors),
-		r.URLRewriteFrom, r.URLRewriteTo, now, now)
+		r.URLRewriteFrom, r.URLRewriteTo, r.FetchMode, encodeStripSelectors(r.RequestHeaders), now, now)
 	if err != nil {
 		return 0, fmt.Errorf("create site rule %s: %w", r.Host, err)
 	}
@@ -51,10 +52,12 @@ func (s *Store) UpdateSiteRule(ctx context.Context, r *model.SiteRule) error {
 	now := time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE site_rules SET host = ?, content_selector = ?, strip_selectors = ?,
-			url_rewrite_from = ?, url_rewrite_to = ?, updated_at = ?
+			url_rewrite_from = ?, url_rewrite_to = ?, fetch_mode = ?, request_headers = ?,
+			updated_at = ?
 		 WHERE id = ?`,
 		r.Host, r.ContentSelector, encodeStripSelectors(r.StripSelectors),
-		r.URLRewriteFrom, r.URLRewriteTo, now, r.ID)
+		r.URLRewriteFrom, r.URLRewriteTo, r.FetchMode, encodeStripSelectors(r.RequestHeaders),
+		now, r.ID)
 	if err != nil {
 		return fmt.Errorf("update site rule %d: %w", r.ID, err)
 	}
@@ -180,8 +183,10 @@ func (s *Store) firstRuleForHost(ctx context.Context, host string) (*model.SiteR
 
 // RuleForHost composes every rule matching host into one effective rule:
 // union of strip selectors in (longest-suffix-first) rule order, the first
-// non-empty content selector, and the first URL rewrite. Returns nil, nil
-// when no rule matches.
+// non-empty content selector, the first URL rewrite, the first non-empty
+// fetch mode, and the union of request headers in rule order (for a header
+// name set by several rules, compared case-insensitively, the earlier rule
+// wins). Returns nil, nil when no rule matches.
 func (s *Store) RuleForHost(ctx context.Context, host string) (*model.SiteRule, error) {
 	rules, err := s.RulesForHost(ctx, host)
 	if err != nil {
@@ -191,6 +196,7 @@ func (s *Store) RuleForHost(ctx context.Context, host string) (*model.SiteRule, 
 		return nil, nil
 	}
 	composed := &model.SiteRule{Host: rules[0].Host}
+	seenHeaders := map[string]bool{}
 	for i := range rules {
 		r := &rules[i]
 		if composed.ContentSelector == "" {
@@ -201,27 +207,52 @@ func (s *Store) RuleForHost(ctx context.Context, host string) (*model.SiteRule, 
 			composed.URLRewriteFrom = r.URLRewriteFrom
 			composed.URLRewriteTo = r.URLRewriteTo
 		}
+		if composed.FetchMode == "" {
+			composed.FetchMode = r.FetchMode
+		}
+		for _, h := range r.RequestHeaders {
+			name := strings.ToLower(strings.TrimSpace(headerName(h)))
+			if name == "" || seenHeaders[name] {
+				continue
+			}
+			seenHeaders[name] = true
+			composed.RequestHeaders = append(composed.RequestHeaders, h)
+		}
 	}
 	return composed, nil
 }
 
 const ruleCols = `SELECT id, host, content_selector, strip_selectors,
-	url_rewrite_from, url_rewrite_to, created_at, updated_at FROM site_rules`
+	url_rewrite_from, url_rewrite_to, fetch_mode, request_headers,
+	created_at, updated_at FROM site_rules`
 
 // scanRule adapts a row scan into a model.SiteRule.
 func scanRule(scan func(dest ...any) error) (*model.SiteRule, error) {
 	var (
 		r         model.SiteRule
 		strip     string
+		headers   string
 		createdAt sql.NullTime
 		updatedAt sql.NullTime
 	)
 	if err := scan(&r.ID, &r.Host, &r.ContentSelector, &strip,
-		&r.URLRewriteFrom, &r.URLRewriteTo, &createdAt, &updatedAt); err != nil {
+		&r.URLRewriteFrom, &r.URLRewriteTo, &r.FetchMode, &headers,
+		&createdAt, &updatedAt); err != nil {
 		return nil, err
 	}
 	r.StripSelectors = decodeStripSelectors(strip)
+	r.RequestHeaders = decodeStripSelectors(headers)
 	r.CreatedAt = createdAt.Time
 	r.UpdatedAt = updatedAt.Time
 	return &r, nil
+}
+
+// headerName returns the part of a "Name: value" header line before the
+// first colon, or "" when the line has none.
+func headerName(line string) string {
+	name, _, ok := strings.Cut(line, ":")
+	if !ok {
+		return ""
+	}
+	return name
 }
