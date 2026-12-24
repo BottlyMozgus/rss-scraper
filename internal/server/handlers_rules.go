@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"rss-scraper/internal/extract"
 	"rss-scraper/internal/model"
 )
 
@@ -116,8 +117,16 @@ func ruleFromForm(r *http.Request) (*model.SiteRule, string) {
 	if rewriteFrom == "" && rewriteTo != "" {
 		return nil, "URL rewrite needs both from and to."
 	}
-	if contentSel == "" && len(strip) == 0 && rewriteFrom == "" {
-		return nil, "A rule needs a content selector, strip selectors, or a URL rewrite."
+	mode, msg := normalizeFetchMode(r.PostFormValue("fetch_mode"))
+	if msg != "" {
+		return nil, msg
+	}
+	headers, msg := normalizeHeaderLines(splitLines(r.PostFormValue("request_headers")))
+	if msg != "" {
+		return nil, msg
+	}
+	if contentSel == "" && len(strip) == 0 && rewriteFrom == "" && mode == "" && len(headers) == 0 {
+		return nil, "A rule needs a content selector, strip selectors, a URL rewrite, a fetch mode, or request headers."
 	}
 	return &model.SiteRule{
 		Host:            host,
@@ -125,7 +134,38 @@ func ruleFromForm(r *http.Request) (*model.SiteRule, string) {
 		StripSelectors:  strip,
 		URLRewriteFrom:  rewriteFrom,
 		URLRewriteTo:    rewriteTo,
+		FetchMode:       mode,
+		RequestHeaders:  headers,
 	}, ""
+}
+
+// normalizeFetchMode validates a rule fetch mode. "" leaves the choice to
+// other matching rules (HTTP when none sets one); an explicit "http" wins
+// over a broader rule's "browser".
+func normalizeFetchMode(mode string) (string, string) {
+	switch m := strings.ToLower(strings.TrimSpace(mode)); m {
+	case "", model.FetchModeHTTP, model.FetchModeBrowser:
+		return m, ""
+	default:
+		return "", "fetch_mode must be \"http\" or \"browser\"."
+	}
+}
+
+// normalizeHeaderLines validates request header lines ("Name: value") and
+// returns them in canonical "Name: value" form, blank lines dropped.
+func normalizeHeaderLines(lines []string) ([]string, string) {
+	var out []string
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		name, value, err := extract.ParseHeaderLine(line)
+		if err != nil {
+			return nil, "Invalid request " + err.Error() + "."
+		}
+		out = append(out, name+": "+value)
+	}
+	return out, ""
 }
 
 // splitLines splits a textarea value into trimmed non-empty lines.

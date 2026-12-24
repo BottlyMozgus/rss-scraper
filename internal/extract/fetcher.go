@@ -70,6 +70,7 @@ type Fetcher struct {
 	rnd     *rand.Rand
 	rndMu   sync.Mutex
 	perHost int // cap on goroutines per host (0 = unlimited)
+	browser *Browser
 }
 
 // NewFetcher builds a Fetcher from configuration: per-request timeout,
@@ -92,7 +93,14 @@ func NewFetcher(cfg *config.Config) *Fetcher {
 		hosts:   make(map[string]*hostLimiter),
 		rnd:     rand.New(rand.NewSource(time.Now().UnixNano())),
 		perHost: 4,
+		browser: NewBrowser(cfg),
 	}
+}
+
+// Close stops the headless browser if one was started. The HTTP side needs
+// no cleanup.
+func (f *Fetcher) Close() {
+	f.browser.Close()
 }
 
 // limiterFor returns (creating if needed) the limiter for a host. Safe for
@@ -121,6 +129,13 @@ func (f *Fetcher) randInt63() int64 {
 // ErrForbidden, other non-2xx to ErrExtract. Response bodies larger than
 // 5MB are truncated-failing with ErrExtract.
 func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
+	return f.FetchWith(ctx, rawURL, FetchOptions{})
+}
+
+// FetchWith is Fetch with per-request options: opts.Headers are applied
+// after the defaults and override them; opts.Browser renders the page in
+// headless Chromium (same per-host rate limit, same error mapping).
+func (f *Fetcher) FetchWith(ctx context.Context, rawURL string, opts FetchOptions) ([]byte, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("%w: bad url %q", ErrExtract, rawURL)
@@ -132,12 +147,22 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	hl := f.limiterFor(u.Host)
 	hl.wait(f.cfg.FetchSpacing, f.cfg.FetchJitter, f.randInt63)
 
+	if opts.Browser {
+		return f.browser.fetch(ctx, rawURL, opts.Headers)
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: build request: %v", ErrExtract, err)
 	}
 	req.Header.Set("User-Agent", f.cfg.UserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
+	for name, vals := range opts.Headers {
+		req.Header.Del(name)
+		for _, v := range vals {
+			req.Header.Add(name, v)
+		}
+	}
 
 	resp, err := f.client.Do(req)
 	if err != nil {

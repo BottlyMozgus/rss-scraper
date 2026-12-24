@@ -16,28 +16,36 @@ const (
 
 // Feed is a saved feed configuration.
 type Feed struct {
-	ID             int64
-	Token          string // unguessable, used in /feed/<token>.xml
-	SourceURL      string // RSS/Atom feed to convert
-	Title          string // optional display title
-	RefreshEvery   time.Duration
-	MaxItems       int    // entries served at /feed/<token>.xml; 0 on write means DefaultMaxItems
-	LastRefresh    sql.NullTime
-	LastStatus     string // "ok" | "error"
-	LastError      string
-	CreatedAt      time.Time
+	ID           int64
+	Token        string // unguessable, used in /feed/<token>.xml
+	SourceURL    string // RSS/Atom feed to convert
+	Title        string // optional display title
+	RefreshEvery time.Duration
+	MaxItems     int // entries served at /feed/<token>.xml; 0 on write means DefaultMaxItems
+	LastRefresh  sql.NullTime
+	LastStatus   string // "ok" | "error"
+	LastError    string
+	CreatedAt    time.Time
 }
+
+// Fetch modes for SiteRule.FetchMode. The empty string means FetchModeHTTP.
+const (
+	FetchModeHTTP    = "http"
+	FetchModeBrowser = "browser"
+)
 
 // SiteRule holds per-site extraction overrides.
 type SiteRule struct {
-	ID          int64
-	Host        string // e.g. example.com (matched by suffix on host)
-	ContentSelector string        // CSS selector for main content
-	StripSelectors  []string      // CSS selectors removed before/after extraction
-	URLRewriteFrom  string        // substring rewrite on article URL (optional)
+	ID              int64
+	Host            string   // e.g. example.com (matched by suffix on host)
+	ContentSelector string   // CSS selector for main content
+	StripSelectors  []string // CSS selectors removed before/after extraction
+	URLRewriteFrom  string   // substring rewrite on article URL (optional)
 	URLRewriteTo    string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	FetchMode       string   // FetchModeHTTP ("" or "http") or FetchModeBrowser
+	RequestHeaders  []string // extra request headers, one "Name: value" per entry
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Item is a cached feed item with extraction result.

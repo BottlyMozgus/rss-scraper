@@ -115,15 +115,22 @@ func (c *pageCache) removeOrder(key string) {
 }
 
 // pickerBody returns the cached body for fetchURL or fetches and caches it.
-func (s *Server) pickerBody(ctx context.Context, fetchURL string) ([]byte, error) {
-	if body, ok := s.picker.get(fetchURL); ok {
+// rule (the host's composed rule, may be nil) supplies the fetch options,
+// so the picker sees the page a refresh would see. The cache key includes
+// those options: editing a rule's headers or mode refetches.
+func (s *Server) pickerBody(ctx context.Context, fetchURL string, rule *model.SiteRule) ([]byte, error) {
+	key := fetchURL
+	if rule != nil && (rule.FetchMode != "" || len(rule.RequestHeaders) > 0) {
+		key += "\x00" + rule.FetchMode + "\x00" + strings.Join(rule.RequestHeaders, "\n")
+	}
+	if body, ok := s.picker.get(key); ok {
 		return body, nil
 	}
-	body, err := s.fetcher.Fetch(ctx, fetchURL)
+	body, err := s.extractor.FetchPage(ctx, fetchURL, rule)
 	if err != nil {
 		return nil, err
 	}
-	s.picker.put(fetchURL, body)
+	s.picker.put(key, body)
 	return body, nil
 }
 
@@ -285,8 +292,8 @@ func (s *Server) handlePickerFrame(w http.ResponseWriter, r *http.Request) {
 		pickerFrameError(w, http.StatusBadRequest, "Enter a valid http(s) article URL.")
 		return
 	}
-	_, fetchURL := s.pickerRuleLookup(rawURL, r.URL.Query().Get("rewrite_from"), r.URL.Query().Get("rewrite_to"))
-	body, err := s.pickerBody(r.Context(), fetchURL)
+	hostRule, fetchURL := s.pickerRuleLookup(rawURL, r.URL.Query().Get("rewrite_from"), r.URL.Query().Get("rewrite_to"))
+	body, err := s.pickerBody(r.Context(), fetchURL, hostRule)
 	if err != nil {
 		pickerFrameError(w, http.StatusBadGateway, "Could not fetch the article: "+err.Error())
 		return
@@ -403,8 +410,8 @@ func (s *Server) handlePickerPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = strips
 
-	_, fetchURL := s.pickerRuleLookup(req.URL, req.RewriteFrom, req.RewriteTo)
-	page, err := s.pickerBody(r.Context(), fetchURL)
+	hostRule, fetchURL := s.pickerRuleLookup(req.URL, req.RewriteFrom, req.RewriteTo)
+	page, err := s.pickerBody(r.Context(), fetchURL, hostRule)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "could not fetch the article: "+err.Error())
 		return
@@ -483,6 +490,14 @@ func (s *Server) handlePickerSave(w http.ResponseWriter, r *http.Request) {
 	if ruleID, ok := queryID(r.PostFormValue("rule_id")); ok {
 		if existing, err := s.st.SiteRule(r.Context(), ruleID); err == nil && existing.Host == rule.Host {
 			rule.ID = existing.ID
+			// The picker form has no fetch option fields; keep the
+			// rule's own unless the post carries them.
+			if _, ok := r.PostForm["fetch_mode"]; !ok {
+				rule.FetchMode = existing.FetchMode
+			}
+			if _, ok := r.PostForm["request_headers"]; !ok {
+				rule.RequestHeaders = existing.RequestHeaders
+			}
 			if err := s.st.UpdateSiteRule(r.Context(), rule); err != nil {
 				s.renderPickerSaveError(w, r, friendlyError(err))
 				return
@@ -540,8 +555,10 @@ func (s *Server) reextractPickerItem(ctx context.Context, itemID int64, rule *mo
 	if err != nil || it.URL == "" {
 		return
 	}
-	_, fetchURL := s.pickerRuleLookup(it.URL, rule.URLRewriteFrom, rule.URLRewriteTo)
-	page, err := s.pickerBody(ctx, fetchURL)
+	// Fetch options come from the host's composed rules (now including the
+	// saved one), matching what a refresh would send.
+	hostRule, fetchURL := s.pickerRuleLookup(it.URL, rule.URLRewriteFrom, rule.URLRewriteTo)
+	page, err := s.pickerBody(ctx, fetchURL, hostRule)
 	if err != nil {
 		return
 	}

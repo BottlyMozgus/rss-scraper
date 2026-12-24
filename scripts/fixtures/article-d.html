@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><title>Script Rendered Article</title></head>
+<body>
+<article id="js-story"><p>Loading the article...</p></article>
+<script>
+// The article body only exists after this script runs, like on sites that
+// render client-side. The consent line checks the rule's Cookie header,
+// which browser mode sets as a real cookie.
+setTimeout(function () {
+  var consent = document.cookie.indexOf('e2e_consent=yes') >= 0
+    ? '<p>Consent cookie accepted by the fixture page.</p>' : '';
+  document.getElementById('js-story').innerHTML =
+    '<h1>Script Rendered Article</h1>' +
+    '<p>This sentence was inserted by JavaScript after page load.</p>' + consent +
+    '<p>Plain HTTP fetching never sees these paragraphs because they do not exist in the served HTML. ' +
+    'A headless browser runs the script, waits, and reads the rendered document instead.</p>';
+}, 300);
+</script>
+</body></html>

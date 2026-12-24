@@ -120,6 +120,7 @@ grep -q "summary-fallback" "$WORK/feed-out.xml" || fail "fallback comment missin
 grep -q "full body of the first article" "$WORK/feed-out.xml" || fail "extracted content missing"
 grep -q "actual content lives in this div" "$WORK/feed-out.xml" || fail "rule-based content missing"
 ! grep -qi "<script" "$WORK/feed-out.xml" || fail "script leaked into output"
+! grep -q "inserted by JavaScript" "$WORK/feed-out.xml" || fail "plain HTTP fetch saw JS-only content"
 grep -q "This one fails extraction" "$WORK/feed-out.xml" || fail "fallback summary missing"
 echo "XML checks passed ($(wc -c < "$WORK/feed-out.xml") bytes)"
 
@@ -228,6 +229,47 @@ echo "== on-demand endpoint =="
 curl -sf -b "$COOKIES" "$BASE/on-demand?url=$(printf '%s' "$FIXTURE_BASE/feed.xml" | jq -sRr @uri)" > "$WORK/ondemand.xml" || fail "on-demand request"
 grep -q "actual content lives in this div" "$WORK/ondemand.xml" || fail "on-demand rule content missing"
 grep -q "summary-fallback" "$WORK/ondemand.xml" || fail "on-demand fallback missing"
+
+echo "== browser fetch mode =="
+# External targets are the container image, which bundles Chromium. In
+# local mode the binary auto-detects Chromium on PATH; skip without one.
+HAVE_BROWSER=1
+if [ -z "${E2E_TARGET:-}" ] && ! command -v chromium-browser >/dev/null 2>&1 \
+  && ! command -v chromium >/dev/null 2>&1 && ! command -v google-chrome >/dev/null 2>&1; then
+  HAVE_BROWSER=0
+  echo "skipped: no chromium on PATH (the container e2e covers this)"
+fi
+if [ "$HAVE_BROWSER" = 1 ]; then
+  FIXTURE_HOSTNAME=$(printf '%s' "$FIXTURE_BASE" | sed 's#https\?://##; s#:[0-9]*$##')
+  # Rule validation: unknown mode and Host header are rejected.
+  code=$(curl -s -o /dev/null -w "%{http_code}" -b "$COOKIES" -H "Content-Type: application/json" \
+    -d "{\"host\":\"$FIXTURE_HOSTNAME\",\"fetch_mode\":\"chrome\"}" "$BASE/api/rules")
+  [ "$code" = "400" ] || fail "bad fetch_mode expected 400, got $code"
+  code=$(curl -s -o /dev/null -w "%{http_code}" -b "$COOKIES" -H "Content-Type: application/json" \
+    -d "{\"host\":\"$FIXTURE_HOSTNAME\",\"request_headers\":[\"Host: evil.example\"]}" "$BASE/api/rules")
+  [ "$code" = "400" ] || fail "Host request header expected 400, got $code"
+
+  RULEJSON=$(curl -sf -b "$COOKIES" -H "Content-Type: application/json" \
+    -d "{\"host\":\"$FIXTURE_HOSTNAME\",\"fetch_mode\":\"browser\",\"request_headers\":[\"Cookie: e2e_consent=yes\"]}" \
+    "$BASE/api/rules") || fail "create browser rule"
+  printf '%s\n' "$RULEJSON" | jq -e '.fetch_mode == "browser" and .request_headers == ["Cookie: e2e_consent=yes"]' >/dev/null \
+    || fail "browser rule fields wrong: $RULEJSON"
+  BRULEID=$(printf '%s\n' "$RULEJSON" | jq -r .id)
+
+  # Known items are never refetched on refresh, so re-extract the JS item.
+  JSITEM=$(curl -sf -b "$COOKIES" "$BASE/api/feeds/$FEEDID/status" | jq -r '.items[] | select(.guid == "fixture-js") | .id')
+  [ -n "$JSITEM" ] && [ "$JSITEM" != "null" ] || fail "no fixture-js item"
+  curl -sf -b "$COOKIES" -o /dev/null -w "%{http_code}" -X POST \
+    "$BASE/admin/feeds/$FEEDID/items/$JSITEM/reextract" | grep -q 303 || fail "js item reextract expected 303"
+  curl -sf "$BASE/feed/$TOKEN.xml" > "$WORK/feed-js.xml"
+  grep -q "inserted by JavaScript" "$WORK/feed-js.xml" || fail "browser mode did not render JS content"
+  grep -q "Consent cookie accepted" "$WORK/feed-js.xml" || fail "browser mode did not send the rule cookie"
+  ! grep -qi "<script" "$WORK/feed-js.xml" || fail "script leaked into browser-mode output"
+
+  # Leave the fixture host on plain HTTP for anything that follows.
+  curl -sf -b "$COOKIES" -X DELETE -o /dev/null "$BASE/api/rules/$BRULEID" || fail "delete browser rule"
+  echo "browser fetch mode OK"
+fi
 
 echo "== persistence across restart (local mode only) =="
 if [ -z "${E2E_TARGET:-}" ]; then

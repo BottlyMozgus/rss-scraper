@@ -66,7 +66,12 @@ type Scheduler struct {
 // the per-feed concurrency to DefaultConcurrency. The store doubles as the
 // rule source for extraction (its RuleForHost satisfies extract.RuleSource).
 func New(cfg *config.Config, st *store.Store) *Scheduler {
-	fetcher := extract.NewFetcher(cfg)
+	return NewWithFetcher(cfg, st, extract.NewFetcher(cfg))
+}
+
+// NewWithFetcher is New with a caller-owned fetcher (see
+// server.NewWithFetcher). The caller closes the fetcher.
+func NewWithFetcher(cfg *config.Config, st *store.Store, fetcher *extract.Fetcher) *Scheduler {
 	return &Scheduler{
 		cfg:         cfg,
 		st:          st,

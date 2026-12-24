@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"rss-scraper/internal/config"
+	"rss-scraper/internal/extract"
 	"rss-scraper/internal/scheduler"
 	"rss-scraper/internal/server"
 	"rss-scraper/internal/store"
@@ -32,8 +33,18 @@ func main() {
 	}
 	defer st.Close()
 
-	srv := server.New(cfg, st)
-	sched := scheduler.New(cfg, st)
+	// One fetcher for both: a shared per-host rate limiter and at most one
+	// headless browser, started only when a browser-mode rule needs it.
+	fetcher := extract.NewFetcher(cfg)
+	defer fetcher.Close()
+	if cfg.BrowserPath != "" {
+		log.Printf("browser fetch mode available (%s)", cfg.BrowserPath)
+	} else {
+		log.Printf("browser fetch mode unavailable: no Chromium found; set FTRSS_BROWSER_PATH")
+	}
+
+	srv := server.NewWithFetcher(cfg, st, fetcher)
+	sched := scheduler.NewWithFetcher(cfg, st, fetcher)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

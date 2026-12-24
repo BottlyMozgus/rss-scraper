@@ -49,4 +49,19 @@
   <label for="rewrite_to">URL rewrite to</label>
   <input type="text" id="rewrite_to" name="rewrite_to" value="{{.Rule.URLRewriteTo}}" placeholder="replacement">
 </div>
+<div class="field">
+  <label for="fetch_mode">Fetch mode</label>
+  <select id="fetch_mode" name="fetch_mode">
+    <option value=""{{if eq .Rule.FetchMode ""}} selected{{end}}>Default (HTTP unless another rule sets it)</option>
+    <option value="http"{{if eq .Rule.FetchMode "http"}} selected{{end}}>HTTP</option>
+    <option value="browser"{{if eq .Rule.FetchMode "browser"}} selected{{end}}>Headless browser</option>
+  </select>
+  <p class="hint">Headless browser runs the page's JavaScript and scrolls to load lazy content. Slower; use it only for sites that need it.</p>
+</div>
+<div class="field">
+  <label for="request_headers">Request headers</label>
+  <textarea id="request_headers" name="request_headers" placeholder="Cookie: DSGVO_ZUSAGE_V1=true">{{range .Rule.RequestHeaders}}{{.}}
+{{end}}</textarea>
+  <p class="hint">One "Name: value" per line, sent with every article fetch for this host (both modes). Useful for consent cookies. Host cannot be set.</p>
+</div>
 {{end}}

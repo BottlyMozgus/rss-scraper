@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"strconv"
 	"time"
 )
 
@@ -19,6 +21,36 @@ type Config struct {
 	UserAgent      string
 	FallbackImage  string // default image URL for items with no image of their own
 	DBPath         string
+
+	// Headless browser for rules with fetch mode "browser".
+	BrowserPath    string        // Chromium/Chrome binary; "" = browser fetching unavailable
+	BrowserTimeout time.Duration // whole-page budget for one browser fetch
+	BrowserWait    time.Duration // extra settle time after the load event
+	BrowserMax     int           // concurrent browser tabs
+}
+
+// browserCandidates are the binary names DetectBrowser looks up on PATH, in
+// order. Alpine ships both chromium-browser and chromium.
+var browserCandidates = []string{"chromium-browser", "chromium", "google-chrome", "google-chrome-stable"}
+
+// DetectBrowser returns the first Chromium/Chrome binary found on PATH, or
+// "" when there is none.
+func DetectBrowser() string {
+	for _, name := range browserCandidates {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+func envInt(key string, def int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return def
 }
 
 func env(key, def string) string {
@@ -50,6 +82,13 @@ func Load() (*Config, error) {
 		FetchSpacing:   envDuration("FTRSS_FETCH_SPACING", 2*time.Second),
 		UserAgent:      env("FTRSS_USER_AGENT", "rss-scraper/1.0 (+self-hosted; respectful fetcher)"),
 		FallbackImage:  os.Getenv("FTRSS_FALLBACK_IMAGE"),
+		BrowserPath:    os.Getenv("FTRSS_BROWSER_PATH"),
+		BrowserTimeout: envDuration("FTRSS_BROWSER_TIMEOUT", 30*time.Second),
+		BrowserWait:    envDuration("FTRSS_BROWSER_WAIT", 2*time.Second),
+		BrowserMax:     envInt("FTRSS_BROWSER_MAX", 2),
+	}
+	if cfg.BrowserPath == "" {
+		cfg.BrowserPath = DetectBrowser()
 	}
 	if cfg.AdminPassword == "" && cfg.AdminToken == "" {
 		return nil, fmt.Errorf("FTRSS_ADMIN_PASSWORD or FTRSS_ADMIN_TOKEN must be set")

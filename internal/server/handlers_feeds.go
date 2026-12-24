@@ -429,7 +429,7 @@ func (s *Server) handleItemReextract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rule, fetchURL := s.pickerRuleLookup(it.URL, "", "")
-	page, err := s.pickerBody(r.Context(), fetchURL)
+	page, err := s.pickerBody(r.Context(), fetchURL, rule)
 	if err != nil {
 		s.flashForm(w, "feeds", "item_preview", "Re-fetch failed: "+friendlyError(err), itemReextractDot(r.Context(), s, it))
 		return

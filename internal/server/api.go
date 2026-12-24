@@ -38,6 +38,8 @@ type ruleJSON struct {
 	StripSelectors  []string  `json:"strip_selectors"`
 	URLRewriteFrom  string    `json:"url_rewrite_from,omitempty"`
 	URLRewriteTo    string    `json:"url_rewrite_to,omitempty"`
+	FetchMode       string    `json:"fetch_mode"`
+	RequestHeaders  []string  `json:"request_headers"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 }
@@ -93,6 +95,8 @@ func toRuleJSON(r *model.SiteRule) ruleJSON {
 		StripSelectors:  r.StripSelectors,
 		URLRewriteFrom:  r.URLRewriteFrom,
 		URLRewriteTo:    r.URLRewriteTo,
+		FetchMode:       r.FetchMode,
+		RequestHeaders:  r.RequestHeaders,
 		CreatedAt:       r.CreatedAt,
 		UpdatedAt:       r.UpdatedAt,
 	}
@@ -335,6 +339,8 @@ type ruleInput struct {
 	StripSelectors  []string `json:"strip_selectors"`
 	URLRewriteFrom  string   `json:"url_rewrite_from"`
 	URLRewriteTo    string   `json:"url_rewrite_to"`
+	FetchMode       string   `json:"fetch_mode"`
+	RequestHeaders  []string `json:"request_headers"`
 }
 
 // applyRuleInput validates input into a model.SiteRule; "" return is an
@@ -347,12 +353,22 @@ func applyRuleInput(in ruleInput) (*model.SiteRule, string) {
 	if in.URLRewriteFrom == "" && in.URLRewriteTo != "" {
 		return nil, "url_rewrite_to requires url_rewrite_from"
 	}
+	mode, msg := normalizeFetchMode(in.FetchMode)
+	if msg != "" {
+		return nil, msg
+	}
+	headers, msg := normalizeHeaderLines(in.RequestHeaders)
+	if msg != "" {
+		return nil, msg
+	}
 	return &model.SiteRule{
 		Host:            host,
 		ContentSelector: strings.TrimSpace(in.ContentSelector),
 		StripSelectors:  in.StripSelectors,
 		URLRewriteFrom:  in.URLRewriteFrom,
 		URLRewriteTo:    in.URLRewriteTo,
+		FetchMode:       mode,
+		RequestHeaders:  headers,
 	}, ""
 }
 

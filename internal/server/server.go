@@ -68,7 +68,13 @@ var pageDefines = []string{
 // the fetcher/extractor pair is shared by inline refresh and on-demand.
 // The store doubles as the extraction rule source (RuleForHost).
 func New(cfg *config.Config, st *store.Store) *Server {
-	fetcher := extract.NewFetcher(cfg)
+	return NewWithFetcher(cfg, st, extract.NewFetcher(cfg))
+}
+
+// NewWithFetcher is New with a caller-owned fetcher, so the server and the
+// scheduler can share one per-host rate limiter and one headless browser.
+// The caller closes the fetcher.
+func NewWithFetcher(cfg *config.Config, st *store.Store, fetcher *extract.Fetcher) *Server {
 	root := mustParseTemplates()
 	return &Server{
 		cfg:       cfg,

@@ -144,6 +144,12 @@ func TestMigration004RepairsPoisonedTimes(t *testing.T) {
 	if _, err := s.db.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
 		t.Fatalf("rewind user_version: %v", err)
 	}
+	// Later migrations replay too; undo their non-idempotent ADD COLUMNs.
+	for _, col := range []string{"fetch_mode", "request_headers"} {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE site_rules DROP COLUMN `+col); err != nil {
+			t.Fatalf("drop %s: %v", col, err)
+		}
+	}
 	s.Close()
 	s2, err := Open(dbPath)
 	if err != nil {

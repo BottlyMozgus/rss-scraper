@@ -86,12 +86,15 @@ item_preview.html
 rules_list.html
   "rules_list"  D: struct {
       Rules []model.SiteRule  // uses Host, ContentSelector, StripSelectors,
-                              // URLRewriteFrom, URLRewriteTo, ID
+                              // URLRewriteFrom, URLRewriteTo, FetchMode,
+                              // RequestHeaders, ID
   }
 
 rule_form.html
   "rule_form_new" / "rule_form_edit"  D: struct { Rule model.SiteRule }
-  Shared "rule_fields" included by both.
+  Shared "rule_fields" included by both. Uses Rule.FetchMode ("", "http",
+  "browser") for the fetch_mode select and Rule.RequestHeaders ([]string,
+  "Name: value" each) for the request_headers textarea.
 
 rule_picker.html
   "rule_picker"  D: struct {
@@ -149,7 +152,10 @@ Form field names the server handlers must read:
   feed:    source_url, title, refresh_every (duration string like "60m"),
            max_items (integer 1..MaxItemsCeiling; missing means 20)
   rule:    host, content_selector, strip_selectors (newline-separated),
-           rewrite_from, rewrite_to
+           rewrite_from, rewrite_to, fetch_mode ("" | "http" | "browser"),
+           request_headers (newline-separated "Name: value" lines; Host is
+           rejected). The picker save form omits fetch_mode and
+           request_headers; updating a rule from the picker keeps them.
   ondemand: url (GET /on-demand)
 */
 package templates

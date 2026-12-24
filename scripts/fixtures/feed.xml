@@ -32,5 +32,12 @@
       <pubDate>2026-11-09T04:30:00+01:00</pubDate>
       <description>Published with a numeric UTC offset; the stored time must stay readable.</description>
     </item>
+    <item>
+      <title>Script Rendered Article</title>
+      <link>FIXTURE_HOST/article-d.html</link>
+      <guid>fixture-js</guid>
+      <pubDate>Mon, 09 Nov 2026 04:00:00 GMT</pubDate>
+      <description>Body is rendered by JavaScript; needs a browser-mode rule.</description>
+    </item>
   </channel>
 </rss>
