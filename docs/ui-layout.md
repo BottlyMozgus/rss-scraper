@@ -1,15 +1,25 @@
 # rss-scraper — UI layout notes (for implementation)
 
-Overall feel: dense, utilitarian admin tool (think Miniflux). Light theme only.
-System font stack. No framework — plain server-rendered HTML + minimal vanilla JS
-(fragments, no SPA). All pages share a slim top bar: product name "Full-Text RSS",
-nav links [Feeds] [Rules] [On-demand], and a Logout button when authed.
+Overall feel: minimal, modern admin tool. Light theme only. Typography is
+Jost (geometric, Futura-like; self-hosted variable woff2, latin subset) for
+headings, brand and nav, and Roboto (self-hosted variable woff2, latin
+subset) for body text, with a monospace stack for code, URLs and selectors.
+Neutral cool-grey palette with a single indigo accent (#4339c8): white
+surfaces on a near-white background, hairline borders, generous whitespace,
+rounded corners (8 to 10px). No framework: plain server-rendered HTML +
+minimal vanilla JS (fragments, no SPA). All pages share a slim top bar:
+product name "Full-Text RSS", nav links [Feeds] [Rules] [On-demand], and a
+Logout button when authed. Fonts are preloaded and served from
+/static/fonts/ with the OFL license files next to them; the UI makes no
+external requests.
 
 ## Pages
 
 ### /login
-Single centered column (~360px): h1 "Full-Text RSS", password input, submit
-"Sign in". Error text in red below field on failure. No other chrome.
+Centered card (380px, white surface, hairline border, 10px radius): h1
+"Full-Text RSS" in Jost, a one-line muted tagline, password input, full-width
+indigo "Sign in" button. Error text in red below field on failure. No other
+chrome.
 
 ### /admin/feeds (list — default after login)
 Table with columns: Title (link to detail), Source URL (truncated, muted),
@@ -66,10 +76,15 @@ application/rss+xml). Below, a short usage note about the URL pattern for
 bookmarking into readers.
 
 ## Components / conventions
-- Status dot: 8px circle, green #22c55e / red #ef4444 / amber #f59e0b / grey #9ca3af.
-- Badges: small pill, 11px uppercase, tinted background (green/amber/grey as above).
-- Buttons: default = bordered neutral; primary = solid dark; destructive = solid
-  red, always behind a confirm dialog (Delete feed/rule).
+- Status dot: 8px circle, green #1a7f37 / red #c92a2a / grey #9aa3ad; pending pulses.
+- Badges: small pill (Jost), 11.5px uppercase, tinted background
+  (green/amber/grey; danger red for invalid selectors).
+- Buttons: Jost 14px, 8px radius. Default = white with hairline border;
+  primary = solid indigo; destructive = white with red border and red text,
+  always behind a confirm dialog (Delete feed/rule).
+- Inputs: 14.5px Roboto, 8px radius, 1px cool-grey border; on focus the border
+  turns indigo with a soft indigo ring (no outline, keyboard focus still
+  visible via the ring plus :focus-visible outlines on links and buttons).
 - Toast/flash line at top of page after actions ("Feed added", "Refresh started").
 - Manual refresh triggers POST + page reload showing updated status; while a
   refresh runs the status dot pulses (CSS animation).

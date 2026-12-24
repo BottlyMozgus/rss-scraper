@@ -4,12 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Full-Text RSS</title>
+<link rel="preload" href="/static/fonts/jost-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/roboto-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
 <div class="login-wrap">
   <div class="login-box">
     <h1>Full-Text RSS</h1>
+    <p class="login-tagline">Sign in to manage feeds, rules and on-demand conversions.</p>
     {{if .Error}}<div class="flash flash-error" role="alert">{{.Error}}</div>{{end}}
     <form method="post" action="/login">
       <div class="field">
