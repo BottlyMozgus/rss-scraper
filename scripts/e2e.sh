@@ -122,6 +122,11 @@ grep -q "actual content lives in this div" "$WORK/feed-out.xml" || fail "rule-ba
 ! grep -qi "<script" "$WORK/feed-out.xml" || fail "script leaked into output"
 ! grep -q "inserted by JavaScript" "$WORK/feed-out.xml" || fail "plain HTTP fetch saw JS-only content"
 grep -q "This one fails extraction" "$WORK/feed-out.xml" || fail "fallback summary missing"
+grep -q "<enclosure " "$WORK/feed-out.xml" || fail "item enclosure missing"
+grep -q "<media:thumbnail " "$WORK/feed-out.xml" || fail "media:thumbnail missing"
+grep -q "<image>" "$WORK/feed-out.xml" || fail "channel image (site icon) missing"
+grep -q 'enclosure url="[^"]*/img/pic.jpg"' "$WORK/feed-out.xml" || fail "content image not used as enclosure"
+curl -sf -b "$COOKIES" "$BASE/api/feeds/$FEEDID" | jq -e '.icon_url | startswith("http")' >/dev/null || fail "api feed icon_url missing"
 echo "XML checks passed ($(wc -c < "$WORK/feed-out.xml") bytes)"
 
 echo "== wrong token 404 =="

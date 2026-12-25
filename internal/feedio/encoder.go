@@ -18,6 +18,9 @@ type ItemContent struct {
 	Item     *gofeed.Item
 	HTML     string // cleaned full content, may equal the summary fallback
 	Fallback bool   // true when HTML is the original summary (extraction failed)
+	// ImageURL is the item's stored lead image; it beats every other
+	// candidate for the enclosure/thumbnail. "" = none stored.
+	ImageURL string
 }
 
 // Output is the full feed ready to serialize.
@@ -33,6 +36,12 @@ type Output struct {
 	FeedImage        string // channel image URL from the source feed
 	DefaultImage     string // configured default (FTRSS_FALLBACK_IMAGE)
 	PlaceholderImage string // built-in placeholder, absolute URL
+
+	// IconURL is the source site's icon, rendered as the channel <image>
+	// (non-http(s) values are skipped). SiteLink is that image's <link>;
+	// empty means Link.
+	IconURL  string
+	SiteLink string
 }
 
 const (
@@ -43,6 +52,9 @@ const (
 	// fallbackComment marks items whose content:encoded is the original
 	// summary rather than extracted content.
 	fallbackComment = "<!--summary-fallback-->"
+
+	// mediaNamespace is Media RSS, used for item media:thumbnail.
+	mediaNamespace = "http://search.yahoo.com/mrss/"
 
 	// generatorTag identifies the producing software in the channel.
 	generatorTag = "rss-scraper"
@@ -60,6 +72,7 @@ type rssXML struct {
 	XMLName   xml.Name   `xml:"rss"`
 	Version   string     `xml:"version,attr"`
 	ContentNS string     `xml:"xmlns:content,attr"`
+	MediaNS   string     `xml:"xmlns:media,attr"`
 	Channel   rssChannel `xml:"channel"`
 }
 
@@ -69,7 +82,15 @@ type rssChannel struct {
 	Description   string    `xml:"description"`
 	LastBuildDate string    `xml:"lastBuildDate"`
 	Generator     string    `xml:"generator"`
+	Image         *imageXML `xml:"image,omitempty"`
 	Items         []rssItem `xml:"item"`
+}
+
+// imageXML is the RSS 2.0 channel <image>: the source site's icon.
+type imageXML struct {
+	URL   string `xml:"url"`
+	Title string `xml:"title"`
+	Link  string `xml:"link"`
 }
 
 type rssItem struct {
@@ -80,6 +101,7 @@ type rssItem struct {
 	Author      string        `xml:"author,omitempty"`
 	Categories  []string      `xml:"category,omitempty"`
 	Enclosure   *enclosureXML `xml:"enclosure,omitempty"`
+	Thumbnail   *thumbnailXML `xml:"media:thumbnail,omitempty"`
 	Description string        `xml:"description"`
 	Encoded     encodedXML    `xml:"content:encoded"`
 }
@@ -89,6 +111,11 @@ type rssItem struct {
 type enclosureXML struct {
 	URL  string `xml:"url,attr"`
 	Type string `xml:"type,attr"`
+}
+
+// thumbnailXML is the Media RSS thumbnail carrying the same image.
+type thumbnailXML struct {
+	URL string `xml:"url,attr"`
 }
 
 // encodedXML emits its Raw content verbatim inside the element, letting us
@@ -124,12 +151,16 @@ func ToRSS(o Output) ([]byte, error) {
 			marker = fallbackComment
 			enc = firstNonEmpty(it.Description, ic.HTML)
 		}
-		var enclosure *enclosureXML
-		if !hasImgTag(enc) {
-			if img, ok := pickImage(it, o); ok {
+		var (
+			enclosure *enclosureXML
+			thumbnail *thumbnailXML
+		)
+		if img, ok := pickImage(ic, enc, o); ok {
+			if !hasImgTag(enc) {
 				enc = imgParagraph(img.URL) + enc
-				enclosure = &enclosureXML{URL: img.URL, Type: img.Type}
 			}
+			enclosure = &enclosureXML{URL: img.URL, Type: img.Type}
+			thumbnail = &thumbnailXML{URL: img.URL}
 		}
 		items = append(items, rssItem{
 			Title:       it.Title,
@@ -139,6 +170,7 @@ func ToRSS(o Output) ([]byte, error) {
 			Author:      authorName(it.Author),
 			Categories:  categories(it),
 			Enclosure:   enclosure,
+			Thumbnail:   thumbnail,
 			Description: it.Description,
 			Encoded:     cdataEncoded(marker + enc),
 		})
@@ -147,15 +179,21 @@ func ToRSS(o Output) ([]byte, error) {
 	if !o.LastModified.IsZero() {
 		lastMod = &o.LastModified
 	}
+	var image *imageXML
+	if isHTTP(o.IconURL) {
+		image = &imageXML{URL: o.IconURL, Title: o.Title, Link: firstNonEmpty(o.SiteLink, o.Link)}
+	}
 	doc := rssXML{
 		Version:   "2.0",
 		ContentNS: contentNamespace,
+		MediaNS:   mediaNamespace,
 		Channel: rssChannel{
 			Title:         o.Title,
 			Link:          o.Link,
 			Description:   o.Description,
 			LastBuildDate: rssTime(lastMod),
 			Generator:     generatorTag,
+			Image:         image,
 			Items:         items,
 		},
 	}

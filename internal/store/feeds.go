@@ -170,8 +170,24 @@ func (s *Store) MarkFeedRefreshed(ctx context.Context, id int64, status, errMsg 
 	return nil
 }
 
+// SetFeedIcon stores the feed's site icon URL ("" clears it).
+func (s *Store) SetFeedIcon(ctx context.Context, id int64, iconURL string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE feeds SET icon_url = ? WHERE id = ?`, iconURL, id)
+	if err != nil {
+		return fmt.Errorf("set feed %d icon: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("set feed %d icon: %w", id, err)
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 const feedCols = `SELECT id, token, source_url, title, refresh_every_seconds,
-	max_items, last_refresh, last_status, last_error, created_at FROM feeds`
+	max_items, last_refresh, last_status, last_error, icon_url, created_at FROM feeds`
 
 // maxItemsOrDefault maps an unset (non-positive) limit to the default.
 func maxItemsOrDefault(n int) int {
@@ -189,7 +205,7 @@ func scanFeed(scan func(dest ...any) error) (*model.Feed, error) {
 		lastRef    sql.NullTime
 	)
 	if err := scan(&f.ID, &f.Token, &f.SourceURL, &f.Title, &refreshSec,
-		&f.MaxItems, &lastRef, &f.LastStatus, &f.LastError, &f.CreatedAt); err != nil {
+		&f.MaxItems, &lastRef, &f.LastStatus, &f.LastError, &f.IconURL, &f.CreatedAt); err != nil {
 		return nil, err
 	}
 	f.RefreshEvery = time.Duration(refreshSec) * time.Second

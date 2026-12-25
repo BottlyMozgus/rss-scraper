@@ -417,3 +417,41 @@ func TestItemFromFeed(t *testing.T) {
 		t.Errorf("item.GUID = %q, want %q", item.GUID, guid)
 	}
 }
+
+func TestIconDiscoveredOnceAndItemImageStored(t *testing.T) {
+	ctx := context.Background()
+	rs := newRecordingServer(t)
+	st := testStore(t)
+	feedID, err := st.CreateFeed(ctx, &model.Feed{SourceURL: rs.URL + "/feed.xml", RefreshEvery: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newTestScheduler(testConfig(), st)
+	s.processOnce(ctx)
+	s.waitIdle()
+
+	// The fixture homepage 404s, so the icon falls back to /favicon.ico.
+	if f := feedView(t, st, feedID); f.IconURL != rs.URL+"/favicon.ico" {
+		t.Fatalf("icon = %q, want favicon.ico fallback", f.IconURL)
+	}
+	homeHits := len(rs.hitTimes("/"))
+	if homeHits != 1 {
+		t.Fatalf("homepage hits = %d, want 1", homeHits)
+	}
+	s.processOnce(ctx)
+	s.waitIdle()
+	if n := len(rs.hitTimes("/")); n != homeHits {
+		t.Errorf("homepage refetched with icon stored: %d hits", n)
+	}
+}
+
+func TestItemFromFeedImage(t *testing.T) {
+	gi := &gofeed.Item{
+		Link:       "https://x.test/a",
+		Enclosures: []*gofeed.Enclosure{{URL: "https://img.test/a.jpg", Type: "image/jpeg"}},
+	}
+	item, _ := itemFromFeed(gi)
+	if item.ImageURL != "https://img.test/a.jpg" {
+		t.Errorf("ImageURL = %q", item.ImageURL)
+	}
+}

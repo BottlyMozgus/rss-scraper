@@ -23,6 +23,7 @@ import (
 
 	"rss-scraper/internal/config"
 	"rss-scraper/internal/extract"
+	"rss-scraper/internal/feedio"
 	"rss-scraper/internal/model"
 	"rss-scraper/internal/store"
 )
@@ -212,6 +213,7 @@ func (s *Scheduler) processFeed(ctx context.Context, f model.Feed) {
 		s.markRefreshFailed(ctx, f.ID, fmt.Errorf("parse feed: %w", err))
 		return
 	}
+	s.updateIcon(ctx, f, parsed)
 
 	for _, gi := range parsed.Items {
 		item, guid := itemFromFeed(gi)
@@ -257,8 +259,12 @@ func (s *Scheduler) extractItem(ctx context.Context, feedID int64, item *model.I
 	res, err := s.extractor.Extract(ctx, item.URL)
 	switch {
 	case err == nil && strings.TrimSpace(res.ContentHTML) != "":
-		// Full text extracted; fetched_at is set by the store.
+		// Full text extracted; fetched_at is set by the store. The page's
+		// image only fills in when the source feed gave none.
 		s.setContent(ctx, feedID, item, res.ContentHTML, true, false)
+		if err := s.st.SetItemImageIfEmpty(ctx, item.ID, res.ImageURL); err != nil && ctx.Err() == nil {
+			log.Printf("scheduler: feed %d item %q: store image: %v", feedID, item.GUID, err)
+		}
 	case err == nil:
 		// Extraction "succeeded" but produced empty HTML: treat as failed.
 		s.setContent(ctx, feedID, item, "", false, true)
@@ -275,6 +281,23 @@ func (s *Scheduler) extractItem(ctx context.Context, feedID int64, item *model.I
 func (s *Scheduler) setContent(ctx context.Context, feedID int64, item *model.Item, html string, extracted, failed bool) {
 	if err := s.st.UpdateItemContent(ctx, item.ID, html, extracted, failed); err != nil && ctx.Err() == nil {
 		log.Printf("scheduler: feed %d item %q: store content: %v", feedID, item.GUID, err)
+	}
+}
+
+// updateIcon keeps the feed's icon_url current (see extract.FeedIcon): the
+// channel image when the source declares one, else a homepage-discovered
+// icon fetched only while icon_url is still empty.
+func (s *Scheduler) updateIcon(ctx context.Context, f model.Feed, parsed *gofeed.Feed) {
+	channel := ""
+	if parsed.Image != nil {
+		channel = parsed.Image.URL
+	}
+	icon := extract.FeedIcon(ctx, s.fetcher, f.IconURL, channel, parsed.Link, f.SourceURL)
+	if icon == "" || icon == f.IconURL {
+		return
+	}
+	if err := s.st.SetFeedIcon(ctx, f.ID, icon); err != nil && ctx.Err() == nil {
+		log.Printf("scheduler: feed %d: store icon: %v", f.ID, err)
 	}
 }
 
@@ -305,6 +328,7 @@ func itemFromFeed(gi *gofeed.Item) (*model.Item, string) {
 		Summary:    gi.Description,
 		Categories: gi.Categories,
 	}
+	item.ImageURL, _ = feedio.ItemImage(gi)
 	if gi.Author != nil && gi.Author.Name != "" {
 		item.Author = gi.Author.Name
 	} else if len(gi.Authors) > 0 && gi.Authors[0] != nil {

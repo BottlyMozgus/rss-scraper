@@ -25,6 +25,7 @@ type Feed struct {
 	LastRefresh  sql.NullTime
 	LastStatus   string // "ok" | "error"
 	LastError    string
+	IconURL      string // source site icon (absolute http(s)); "" = none yet
 	CreatedAt    time.Time
 }
 
@@ -63,6 +64,7 @@ type Item struct {
 	Extracted   bool   // true if extraction was attempted and succeeded
 	Failed      bool   // true if extraction was attempted and failed
 	FetchedAt   sql.NullTime
+	ImageURL    string // lead image (absolute http(s)); "" = none
 }
 
 // ItemStatus summarizes per-item extraction state for the UI status view.

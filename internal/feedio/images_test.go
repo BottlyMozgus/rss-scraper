@@ -126,8 +126,11 @@ func TestImageContentImgUntouched(t *testing.T) {
 	if enc != body {
 		t.Errorf("content = %q, want unchanged %q", enc, body)
 	}
-	if len(it.Enclosures) != 0 {
-		t.Errorf("enclosure = %+v, want none when content has an image", it.Enclosures)
+	if len(it.Enclosures) != 1 || it.Enclosures[0].URL != "https://blog.example/x.png" || it.Enclosures[0].Type != "image/png" {
+		t.Errorf("enclosure = %+v, want the content's first image", it.Enclosures)
+	}
+	if !strings.Contains(raw, `<media:thumbnail url="https://blog.example/x.png"></media:thumbnail>`) {
+		t.Errorf("media:thumbnail missing:\n%s", raw)
 	}
 	if strings.Contains(raw, "logo.png") || strings.Contains(raw, "default.jpg") {
 		t.Errorf("fallback image leaked into output:\n%s", raw)
@@ -183,5 +186,62 @@ func TestImageNonHTTPConfiguredValueIgnored(t *testing.T) {
 	enc, _ := encodedOf(t, it)
 	if strings.Contains(enc, "javascript") || !strings.Contains(enc, testPlaceholder) {
 		t.Errorf("content = %q, want placeholder and no javascript URL", enc)
+	}
+}
+
+func TestImageStoredImageWinsAndContentKept(t *testing.T) {
+	const body = `<p>intro</p><img src="https://blog.example/x.png" alt="x">`
+	item := imageItem()
+	item.Enclosures = []*gofeed.Enclosure{{URL: "https://img.example/enc.jpg", Type: "image/jpeg"}}
+	it, raw := roundTrip(t, Output{
+		Title: "T", Link: "https://blog.example/", Description: "d", PlaceholderImage: testPlaceholder,
+		Items: []ItemContent{{Item: item, HTML: body, ImageURL: "https://img.example/stored.webp"}},
+	})
+	enc, _ := encodedOf(t, it)
+	if enc != body {
+		t.Errorf("content = %q, want unchanged (it has an img)", enc)
+	}
+	if len(it.Enclosures) != 1 || it.Enclosures[0].URL != "https://img.example/stored.webp" || it.Enclosures[0].Type != "image/webp" {
+		t.Errorf("enclosure = %+v, want stored image", it.Enclosures)
+	}
+	if !strings.Contains(raw, `xmlns:media="http://search.yahoo.com/mrss/"`) {
+		t.Errorf("media namespace missing")
+	}
+	thumbs := it.Extensions["media"]["thumbnail"]
+	if len(thumbs) != 1 || thumbs[0].Attrs["url"] != "https://img.example/stored.webp" {
+		t.Errorf("media:thumbnail = %+v", thumbs)
+	}
+}
+
+func TestImageStoredImageInsertedWhenContentHasNone(t *testing.T) {
+	it, _ := roundTrip(t, Output{
+		Title: "T", Link: "https://blog.example/", Description: "d", PlaceholderImage: testPlaceholder,
+		Items: []ItemContent{{Item: imageItem(), HTML: "<p>t</p>", ImageURL: "https://img.example/s.jpg"}},
+	})
+	enc, _ := encodedOf(t, it)
+	if enc != `<p><img src="https://img.example/s.jpg" alt=""></p><p>t</p>` {
+		t.Errorf("content = %q", enc)
+	}
+}
+
+func TestChannelImageIcon(t *testing.T) {
+	raw, err := ToRSS(Output{Title: "Site", Link: "https://blog.example/feed", SiteLink: "https://blog.example/",
+		Description: "d", IconURL: "https://blog.example/icon-128.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := gofeed.NewParser().ParseString(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Image == nil || f.Image.URL != "https://blog.example/icon-128.png" || f.Image.Title != "Site" {
+		t.Errorf("channel image = %+v\n%s", f.Image, raw)
+	}
+	if !strings.Contains(string(raw), "<link>https://blog.example/</link>") {
+		t.Errorf("image link missing:\n%s", raw)
+	}
+	raw, _ = ToRSS(Output{Title: "Site", Link: "https://blog.example/", IconURL: "javascript:x"})
+	if strings.Contains(string(raw), "<image>") {
+		t.Errorf("non-http icon rendered:\n%s", raw)
 	}
 }

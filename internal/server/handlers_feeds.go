@@ -41,10 +41,13 @@ type feedRow struct {
 	LastRefresh   sql.NullTime
 	LastStatus    string
 	LastError     string
+	FeedURL       string // absolute /feed/<token>.xml; "" when no base URL
+	IconURL       string // source site icon, http(s) only; "" = none
 }
 
-// feedsListDot builds the feeds_list content dot.
-func feedsListDot(feeds []model.Feed) struct{ Feeds []feedRow } {
+// feedsListDot builds the feeds_list content dot. baseURL builds each row's
+// absolute feed URL ("" leaves FeedURL empty).
+func feedsListDot(feeds []model.Feed, baseURL string) struct{ Feeds []feedRow } {
 	rows := make([]feedRow, 0, len(feeds))
 	for i := range feeds {
 		f := feeds[i]
@@ -56,9 +59,32 @@ func feedsListDot(feeds []model.Feed) struct{ Feeds []feedRow } {
 			LastRefresh:   sql.NullTime{Time: f.LastRefresh.Time.UTC(), Valid: f.LastRefresh.Valid},
 			LastStatus:    f.LastStatus,
 			LastError:     f.LastError,
+			FeedURL:       feedURLFor(&f, baseURL),
+			IconURL:       httpURLOrEmpty(f.IconURL),
 		})
 	}
 	return struct{ Feeds []feedRow }{Feeds: rows}
+}
+
+// feedURLFor is the absolute /feed/<token>.xml URL of f, "" when f has no
+// token or no base URL is known.
+func feedURLFor(f *model.Feed, baseURL string) string {
+	if f.Token == "" || baseURL == "" {
+		return ""
+	}
+	return strings.TrimSuffix(baseURL, "/") + "/feed/" + f.Token + ".xml"
+}
+
+// httpURLOrEmpty returns u when it is an absolute http(s) URL, else "".
+// Image URLs in template dots pass through it so a stored value can never
+// smuggle another scheme into src attributes.
+func httpURLOrEmpty(u string) string {
+	u = strings.TrimSpace(u)
+	pu, err := url.Parse(u)
+	if err != nil || pu.Host == "" || (pu.Scheme != "http" && pu.Scheme != "https") {
+		return ""
+	}
+	return u
 }
 
 // friendlyError maps store-level failures to operator-readable text.
@@ -91,7 +117,7 @@ func (s *Server) handleFeedsList(w http.ResponseWriter, r *http.Request) (any, e
 	if err != nil {
 		return nil, err
 	}
-	return feedsListDot(feeds), nil
+	return feedsListDot(feeds, s.baseURL(r)), nil
 }
 
 // feedFormDot is the feed_form.html content dot (new and edit shapes).
@@ -276,6 +302,7 @@ type itemRow struct {
 	State     string
 	Details   string
 	FetchedAt sql.NullTime
+	ImageURL  string // article thumbnail, http(s) only; "" = none
 }
 
 // feedDetailDot is the feed_detail.html content dot.
@@ -287,6 +314,8 @@ type feedDetailDot struct {
 		LastRefresh sql.NullTime
 		LastStatus  string
 		LastError   string
+		FeedURL     string // absolute /feed/<token>.xml; "" when no base URL
+		IconURL     string // source site icon, http(s) only; "" = none
 	}
 	Items []itemRow
 }
@@ -324,6 +353,8 @@ func (s *Server) handleFeedDetail(w http.ResponseWriter, r *http.Request) (any, 
 	dot.Feed.LastRefresh = sql.NullTime{Time: f.LastRefresh.Time.UTC(), Valid: f.LastRefresh.Valid}
 	dot.Feed.LastStatus = f.LastStatus
 	dot.Feed.LastError = f.LastError
+	dot.Feed.FeedURL = feedURLFor(f, s.baseURL(r))
+	dot.Feed.IconURL = httpURLOrEmpty(f.IconURL)
 	for i := range items {
 		dot.Items = append(dot.Items, itemRow{
 			ID:        items[i].ID,
@@ -331,6 +362,7 @@ func (s *Server) handleFeedDetail(w http.ResponseWriter, r *http.Request) (any, 
 			State:     itemState(items[i]),
 			Details:   itemDetails(items[i]),
 			FetchedAt: sql.NullTime{Time: items[i].FetchedAt.Time.UTC(), Valid: items[i].FetchedAt.Valid},
+			ImageURL:  httpURLOrEmpty(items[i].ImageURL),
 		})
 	}
 	return dot, nil
@@ -356,6 +388,7 @@ type itemPreviewItem struct {
 	Author      string
 	ContentHTML template.HTML // rendered pane, pre-sanitized
 	RawHTML     string        // code pane, escaped by html/template
+	ImageURL    string        // article thumbnail, http(s) only; "" = none
 }
 
 // itemPreviewDot is the item_preview.html content dot.
@@ -398,6 +431,7 @@ func (s *Server) itemPreviewDot(ctx context.Context, it *model.Item) itemPreview
 	dot.Item.Author = it.Author
 	dot.Item.ContentHTML = template.HTML(it.ContentHTML) // pre-sanitized
 	dot.Item.RawHTML = it.ContentHTML                    // escaped in code pane
+	dot.Item.ImageURL = httpURLOrEmpty(it.ImageURL)
 	return dot
 }
 
@@ -444,6 +478,8 @@ func (s *Server) handleItemReextract(w http.ResponseWriter, r *http.Request) {
 		s.flashForm(w, "feeds", "item_preview", friendlyError(err), itemReextractDot(r.Context(), s, it))
 		return
 	}
+	// Fill a missing thumbnail; a source-feed image is never replaced.
+	_ = s.st.SetItemImageIfEmpty(r.Context(), it.ID, res.ImageURL)
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
