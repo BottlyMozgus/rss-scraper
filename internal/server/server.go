@@ -286,7 +286,7 @@ func (s *Server) fallbackContent(r *http.Request, nav string) any {
 	switch nav {
 	case "feeds":
 		if feeds, err := s.st.Feeds(r.Context()); err == nil {
-			return feedsListDot(feeds)
+			return feedsListDot(feeds, s.baseURL(r))
 		}
 	case "rules":
 		if rules, err := s.st.SiteRules(r.Context()); err == nil {

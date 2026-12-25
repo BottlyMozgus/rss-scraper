@@ -32,6 +32,9 @@ feeds_list.html
           LastRefresh   sql.NullTime
           LastStatus    string   // "ok" | "error"
           LastError     string   // shown in the Errors cell title
+          FeedURL       string   // absolute /feed/<token>.xml URL; "" hides
+                                 // the row's "Copy URL" button
+          IconURL       string   // source favicon URL; "" = no icon
       }
   }
 
@@ -62,10 +65,15 @@ feed_detail.html
           LastRefresh sql.NullTime
           LastStatus  string // "ok" | "error"
           LastError   string
+          FeedURL     string // absolute /feed/<token>.xml URL; "" hides the
+                             // Feed URL line and its Copy button
+          IconURL     string // source favicon URL; "" = no icon
       }
       Items []model.ItemStatus   // State: "extracted"|"summary-fallback"|"pending";
                                  // add FetchedAt sql.NullTime and ID int64, or
-                                 // swap in a server-side view struct with those
+                                 // swap in a server-side view struct with those.
+                                 // Also reads ImageURL string (article
+                                 // thumbnail; "" leaves the thumb cell empty)
   }
 
 item_preview.html
@@ -77,6 +85,7 @@ item_preview.html
           URL         string // when set, the "Re-extract" button renders
           Author      string
           ContentHTML string // rendered raw; also shown escaped in code pane
+          ImageURL    string // article thumbnail; "" = no thumbnail
       }
   }
   The "Re-extract" button posts to
@@ -143,6 +152,20 @@ rule_picker.html
       and shows the message in #picker-frame-msg;
     - Reset restores the prefilled selectors.
   Elements marked data-js-only start hidden and are revealed by the script.
+
+Remote images (favicons, thumbnails) render with loading="lazy",
+referrerpolicy="no-referrer", alt="" (decorative) and data-hide-broken.
+static/js/app.js hides an image that fails to load (or its closest
+[data-img-wrap] container), so broken icons never show.
+
+Copy buttons (static/js/app.js): data-copy="#selector" copies that
+element's value or text; data-copy-text="literal" copies the attribute
+value. The script uses navigator.clipboard only in a secure context and
+otherwise falls back to a hidden textarea + execCommand("copy"), since the
+admin is often served over plain HTTP on a LAN address. "Copied" shows only
+on success; on failure the button reads "Press Ctrl+C" and the text is left
+selected (or offered in a prompt for data-copy-text). Copy clicks never
+trigger tr.rowlink[data-href] navigation, which app.js also handles.
 
 ondemand.html
   "ondemand"  D: struct{} (no fields used)

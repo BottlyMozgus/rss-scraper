@@ -27,6 +27,10 @@ type Result struct {
 	// Mode says which path produced the content: ModeRule, ModeReadability,
 	// or ModeReadabilityFallback.
 	Mode string
+	// ImageURL is the article's lead image: og:image, twitter:image, or
+	// link[rel=image_src] from the page head, else the first <img> of
+	// ContentHTML. Always an absolute http(s) URL, or "" when none.
+	ImageURL string
 }
 
 // Extraction modes reported in Result.Mode.
@@ -175,11 +179,18 @@ func (e *Extractor) extractBody(body []byte, pageURL, label string, rule *model.
 		return Result{}, fmt.Errorf("%w: %s: empty content", ErrExtract, label)
 	}
 
+	// Give every image its real (lazy/srcset/picture) src before Clean,
+	// which keeps src only; images without a usable src are dropped.
+	contentHTML = normalizeImages(contentHTML, pageURL)
 	cleaned := Clean(contentHTML)
 	if strings.TrimSpace(stripTags(cleaned)) == "" {
 		return Result{}, fmt.Errorf("%w: %s: content empty after cleanup", ErrExtract, label)
 	}
-	return Result{ContentHTML: cleaned, Title: strings.TrimSpace(title), Extracted: true, Mode: mode}, nil
+	img := PageImage(body, pageURL)
+	if img == "" {
+		img = FirstContentImage(cleaned, pageURL)
+	}
+	return Result{ContentHTML: cleaned, Title: strings.TrimSpace(title), Extracted: true, Mode: mode, ImageURL: img}, nil
 }
 
 // compileSelectors compiles the usable selectors of sels, skipping blank

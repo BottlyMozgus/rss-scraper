@@ -120,8 +120,8 @@ func TestOpenUpgradesUnversionedDatabase(t *testing.T) {
 		if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 			t.Fatalf("pass %d user_version: %v", pass, err)
 		}
-		if version != 5 {
-			t.Errorf("pass %d user_version = %d, want 5", pass, version)
+		if version != 6 {
+			t.Errorf("pass %d user_version = %d, want 6", pass, version)
 		}
 		if err := s.Close(); err != nil {
 			t.Fatalf("pass %d Close: %v", pass, err)

@@ -566,7 +566,9 @@ func (s *Server) reextractPickerItem(ctx context.Context, itemID int64, rule *mo
 	if err != nil {
 		return // leave the stored item untouched on failure
 	}
-	_ = s.st.UpdateItemContent(ctx, it.ID, res.ContentHTML, true, false)
+	if err := s.st.UpdateItemContent(ctx, it.ID, res.ContentHTML, true, false); err == nil {
+		_ = s.st.SetItemImageIfEmpty(ctx, it.ID, res.ImageURL)
+	}
 }
 
 // stripTagsForPreview strips tags from cleaned article HTML for the

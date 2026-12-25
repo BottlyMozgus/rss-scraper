@@ -27,6 +27,7 @@ type feedJSON struct {
 	LastRefresh  *time.Time `json:"last_refresh,omitempty"`
 	LastStatus   string     `json:"last_status"`
 	LastError    string     `json:"last_error,omitempty"`
+	IconURL      string     `json:"icon_url,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 }
 
@@ -74,6 +75,7 @@ func toFeedJSON(f *model.Feed, base string) feedJSON {
 		MaxItems:     f.MaxItems,
 		LastStatus:   f.LastStatus,
 		LastError:    f.LastError,
+		IconURL:      httpURLOrEmpty(f.IconURL),
 		CreatedAt:    f.CreatedAt,
 	}
 	if f.LastRefresh.Valid {

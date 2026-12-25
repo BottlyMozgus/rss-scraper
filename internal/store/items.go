@@ -31,7 +31,10 @@ func decodeCategories(s string) []string {
 // row's id on update.
 //
 // Only sync metadata (url, title, author, published_at, categories, summary)
-// is overwritten; extraction results are left untouched. Select-then-write
+// is overwritten; extraction results are left untouched. image_url is set
+// from it.ImageURL on insert; on update a non-empty it.ImageURL (the source
+// feed's own image) replaces the stored one, an empty one keeps it, so an
+// image found at extraction time survives later syncs. Select-then-write
 // rather than ON CONFLICT because modernc's RowsAffected does not
 // distinguish insert from conflict-update; MaxOpenConns(1) makes the
 // read-then-write safe within one Store.
@@ -43,12 +46,12 @@ func (s *Store) UpsertItem(ctx context.Context, feedID int64, it *model.Item) (b
 	switch {
 	case err == sql.ErrNoRows:
 		res, err := s.db.ExecContext(ctx,
-			`INSERT INTO items (feed_id, guid, url, title, author, published_at, categories, summary, content_html, extracted, failed, fetched_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO items (feed_id, guid, url, title, author, published_at, categories, summary, content_html, extracted, failed, fetched_at, image_url)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			feedID, it.GUID, it.URL, it.Title, it.Author,
 			nullTime(it.PublishedAt), encodeCategories(it.Categories),
 			it.Summary, it.ContentHTML, boolInt(it.Extracted), boolInt(it.Failed),
-			nullTime(it.FetchedAt))
+			nullTime(it.FetchedAt), it.ImageURL)
 		if err != nil {
 			return false, fmt.Errorf("insert item feed %d guid %q: %w", feedID, it.GUID, err)
 		}
@@ -62,10 +65,11 @@ func (s *Store) UpsertItem(ctx context.Context, feedID int64, it *model.Item) (b
 		return false, fmt.Errorf("upsert item feed %d guid %q: %w", feedID, it.GUID, err)
 	}
 	_, err = s.db.ExecContext(ctx,
-		`UPDATE items SET url = ?, title = ?, author = ?, published_at = ?, categories = ?, summary = ?
+		`UPDATE items SET url = ?, title = ?, author = ?, published_at = ?, categories = ?, summary = ?,
+		 image_url = CASE WHEN ? <> '' THEN ? ELSE image_url END
 		 WHERE id = ?`,
 		it.URL, it.Title, it.Author, nullTime(it.PublishedAt),
-		encodeCategories(it.Categories), it.Summary, existing)
+		encodeCategories(it.Categories), it.Summary, it.ImageURL, it.ImageURL, existing)
 	if err != nil {
 		return false, fmt.Errorf("update item feed %d guid %q: %w", feedID, it.GUID, err)
 	}
@@ -129,8 +133,22 @@ func (s *Store) UpdateItemContent(ctx context.Context, id int64, html string, ex
 	return nil
 }
 
+// SetItemImageIfEmpty stores imageURL as the item's lead image unless one
+// is already stored (the source feed's image wins over an extracted one).
+// An empty imageURL is a no-op.
+func (s *Store) SetItemImageIfEmpty(ctx context.Context, id int64, imageURL string) error {
+	if imageURL == "" {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE items SET image_url = ? WHERE id = ? AND image_url = ''`, imageURL, id); err != nil {
+		return fmt.Errorf("set item %d image: %w", id, err)
+	}
+	return nil
+}
+
 const itemCols = `SELECT id, feed_id, guid, url, title, author, published_at,
-	categories, summary, content_html, extracted, failed, fetched_at FROM items`
+	categories, summary, content_html, extracted, failed, fetched_at, image_url FROM items`
 
 // boolInt converts a bool to its SQLite integer form.
 func boolInt(b bool) int {
@@ -163,7 +181,7 @@ func scanItem(scan func(dest ...any) error) (*model.Item, error) {
 	)
 	if err := scan(&it.ID, &it.FeedID, &it.GUID, &it.URL, &it.Title, &it.Author,
 		&published, &cats, &it.Summary, &it.ContentHTML, &extracted, &failed,
-		&fetched); err != nil {
+		&fetched, &it.ImageURL); err != nil {
 		return nil, err
 	}
 	it.Categories = decodeCategories(cats)

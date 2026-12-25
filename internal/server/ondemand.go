@@ -16,6 +16,7 @@ import (
 
 	"github.com/mmcdole/gofeed"
 
+	"rss-scraper/internal/extract"
 	"rss-scraper/internal/feedio"
 	"rss-scraper/internal/model"
 )
@@ -82,6 +83,8 @@ func (s *Server) renderStoredFeed(feed *model.Feed, items []model.Item, imgs fee
 	out := imgs
 	out.Title = title
 	out.Link = feed.SourceURL
+	out.IconURL = feed.IconURL
+	out.SiteLink = extract.SiteHome("", feed.SourceURL)
 	out.Description = "Full-text feed"
 	out.LastModified = lastModifiedOf(feed)
 	out.Items = make([]feedio.ItemContent, 0, len(items))
@@ -95,7 +98,7 @@ func (s *Server) renderStoredFeed(feed *model.Feed, items []model.Item, imgs fee
 			html = it.Summary
 			fallback = true
 		}
-		out.Items = append(out.Items, feedio.ItemContent{Item: gi, HTML: html, Fallback: fallback})
+		out.Items = append(out.Items, feedio.ItemContent{Item: gi, HTML: html, Fallback: fallback, ImageURL: it.ImageURL})
 	}
 	body, err := feedio.ToRSS(out)
 	if err != nil {
@@ -224,6 +227,9 @@ func (s *Server) handleOnDemand(w http.ResponseWriter, r *http.Request) {
 	out := s.imageFallbacks(r, feedImageURL(parsed))
 	out.Title = firstNonEmpty(parsed.Title, "On-demand feed")
 	out.Link = firstNonEmpty(parsed.Link, rawURL)
+	// Channel image only: a homepage fetch for the icon is not worth the
+	// on-demand budget.
+	out.IconURL = feedImageURL(parsed)
 	out.Description = "Full-text feed"
 	out.LastModified = time.Now()
 	out.Items = make([]feedio.ItemContent, 0, limit)
@@ -256,7 +262,13 @@ func (s *Server) onDemandItem(ctx context.Context, gi *gofeed.Item) feedio.ItemC
 		}
 		return feedio.ItemContent{Item: gi, HTML: gi.Description, Fallback: true}
 	}
-	return feedio.ItemContent{Item: gi, HTML: res.ContentHTML}
+	// The item's own feed image wins (feedio checks it before content);
+	// the page image fills in when the feed has none.
+	ic := feedio.ItemContent{Item: gi, HTML: res.ContentHTML}
+	if u, _ := feedio.ItemImage(gi); u == "" {
+		ic.ImageURL = res.ImageURL
+	}
+	return ic
 }
 
 // handleFeedRefresh runs a refresh cycle for one feed (manual button). The
@@ -303,6 +315,9 @@ func (s *Server) inlineRefresh(ctx context.Context, feedID int64) error {
 	if err != nil {
 		return s.markRefreshFailed(ctx, feedID, fmt.Errorf("parse feed: %w", err))
 	}
+	if icon := extract.FeedIcon(ctx, s.fetcher, feed.IconURL, feedImageURL(parsed), parsed.Link, feed.SourceURL); icon != "" && icon != feed.IconURL {
+		_ = s.st.SetFeedIcon(ctx, feedID, icon)
+	}
 
 	for _, gi := range parsed.Items {
 		item, guid := storedItemFromFeed(gi)
@@ -334,6 +349,7 @@ func (s *Server) inlineExtract(ctx context.Context, item *model.Item) {
 	switch {
 	case err == nil && strings.TrimSpace(res.ContentHTML) != "":
 		_ = s.st.UpdateItemContent(ctx, item.ID, res.ContentHTML, true, false)
+		_ = s.st.SetItemImageIfEmpty(ctx, item.ID, res.ImageURL)
 	default:
 		_ = s.st.UpdateItemContent(ctx, item.ID, "", false, true)
 	}
@@ -361,6 +377,7 @@ func storedItemFromFeed(gi *gofeed.Item) (*model.Item, string) {
 		Summary:    gi.Description,
 		Categories: gi.Categories,
 	}
+	item.ImageURL, _ = feedio.ItemImage(gi)
 	if gi.Author != nil && gi.Author.Name != "" {
 		item.Author = gi.Author.Name
 	} else if len(gi.Authors) > 0 && gi.Authors[0] != nil {

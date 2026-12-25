@@ -43,6 +43,10 @@ func restoreFigureImagesIn(doc *goquery.Document, content string) string {
 	if err != nil {
 		return content
 	}
+	base := doc.Url.String()
+	// Content images first get their real src (lazy/srcset/picture), so the
+	// dedupe below compares the URLs the reader will actually see.
+	normalizeImagesIn(frag, base)
 
 	outTexts := map[string]bool{}
 	outSrcs := map[string]bool{}
@@ -64,7 +68,6 @@ func restoreFigureImagesIn(doc *goquery.Document, content string) string {
 	var pending []figureImage
 	seen := map[string]bool{}
 	anchor, hasAnchor := "", false
-	base := doc.Url.String()
 	walkNodes(doc.Selection.Nodes[0], func(n *html.Node) {
 		if n.Type != html.ElementNode {
 			return
@@ -75,7 +78,7 @@ func restoreFigureImagesIn(doc *goquery.Document, content string) string {
 				anchor, hasAnchor = t, true
 			}
 		case atom.Img:
-			src := resolveURL(base, attrVal(n, "src"))
+			src := bestImageSrc(n, base)
 			if src == "" || outSrcs[src] || seen[src] {
 				return
 			}
@@ -94,7 +97,7 @@ func restoreFigureImagesIn(doc *goquery.Document, content string) string {
 		}
 	})
 	if len(pending) == 0 {
-		return content
+		return renderChildren(frag)
 	}
 
 	var head []figureImage
@@ -133,11 +136,7 @@ func restoreFigureImagesIn(doc *goquery.Document, content string) string {
 		}
 	}
 
-	var sb strings.Builder
-	for n := frag.FirstChild; n != nil; n = n.NextSibling {
-		_ = html.Render(&sb, n)
-	}
-	return sb.String()
+	return renderChildren(frag)
 }
 
 // insertAfterNode places one image paragraph per item directly after anchor,

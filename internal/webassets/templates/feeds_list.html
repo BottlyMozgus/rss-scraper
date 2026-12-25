@@ -22,7 +22,7 @@
   <tbody>
   {{range .Feeds}}
     <tr class="rowlink" data-href="/admin/feeds/{{.ID}}">
-      <td><a href="/admin/feeds/{{.ID}}">{{if .Title}}{{.Title}}{{else}}<span class="muted">Untitled</span>{{end}}</a></td>
+      <td><a class="feed-title" href="/admin/feeds/{{.ID}}">{{if .IconURL}}<img class="favicon" src="{{.IconURL}}" alt="" width="16" height="16" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{{end}}<span>{{if .Title}}{{.Title}}{{else}}<span class="muted">Untitled</span>{{end}}</span></a></td>
       <td class="muted cell-truncate"><span class="mono">{{.SourceURL}}</span></td>
       <td class="mono">{{.IntervalLabel}}</td>
       <td>
@@ -35,6 +35,7 @@
       <td>{{if and .LastRefresh.Valid (ne .LastStatus "ok")}}<span class="warncount" title="{{.LastError}}">1</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       <td>
         <div class="btn-row">
+          {{if .FeedURL}}<button type="button" class="btn btn-sm" data-copy-text="{{.FeedURL}}" title="{{.FeedURL}}" aria-label="Copy feed URL for {{if .Title}}{{.Title}}{{else}}untitled feed{{end}}">Copy URL</button>{{end}}
           <form method="post" action="/admin/feeds/{{.ID}}/refresh">
             <button type="submit" class="btn btn-sm">Refresh</button>
           </form>
