@@ -19,9 +19,11 @@
     <a class="btn" href="/admin/rules">Cancel</a>
   </div>
 </form>
+<div class="form-actions">
 <form method="post" action="/admin/rules/{{.Rule.ID}}/delete" data-confirm="Delete rule for {{.Rule.Host}}?">
   <button type="submit" class="btn btn-danger">Delete</button>
 </form>
+</div>
 {{end}}
 
 {{define "rule_fields"}}
