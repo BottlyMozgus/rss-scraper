@@ -1,7 +1,7 @@
 {{define "feed_detail"}}
 <p class="backlink"><a href="/admin/feeds">&larr; Feeds</a></p>
 <div class="detail-head">
-  <h1>{{if .Feed.Title}}{{.Feed.Title}}{{else}}Untitled feed{{end}}</h1>
+  <h1 class="feed-title">{{if .Feed.IconURL}}<img class="favicon favicon-lg" src="{{.Feed.IconURL}}" alt="" width="20" height="20" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{{end}}<span>{{if .Feed.Title}}{{.Feed.Title}}{{else}}Untitled feed{{end}}</span></h1>
   <p class="status-line">
     <span class="mono muted">{{.Feed.SourceURL}}</span>
   </p>
@@ -14,6 +14,13 @@
       <span class="dot dot-pending dot-pulse"></span> Never refreshed
     {{end}}
   </p>
+  {{if .Feed.FeedURL}}
+  <p class="feedurl feedurl-inline">
+    <span class="muted small">Feed URL:</span>
+    <code id="feed-url">{{.Feed.FeedURL}}</code>
+    <button type="button" class="btn btn-sm" data-copy="#feed-url">Copy</button>
+  </p>
+  {{end}}
   <div class="btn-row">
     <form method="post" action="/admin/feeds/{{.Feed.ID}}/refresh">
       <button type="submit" class="btn btn-primary">Refresh now</button>
@@ -30,6 +37,7 @@
 <table class="list">
   <thead>
     <tr>
+      <th scope="col" class="col-thumb"><span class="visually-hidden">Thumbnail</span></th>
       <th scope="col">Title</th>
       <th scope="col">State</th>
       <th scope="col">Fetched</th>
@@ -38,6 +46,7 @@
   <tbody>
   {{range .Items}}
     <tr class="rowlink" data-href="/admin/feeds/{{$.Feed.ID}}/items/{{.ID}}">
+      <td class="col-thumb">{{if .ImageURL}}<img class="thumb" src="{{.ImageURL}}" alt="" width="64" height="40" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{{end}}</td>
       <td><a href="/admin/feeds/{{$.Feed.ID}}/items/{{.ID}}">{{.Title}}</a></td>
       <td>
         {{if eq .State "extracted"}}<span class="badge badge-extracted">extracted</span>

@@ -1,6 +1,12 @@
 {{define "item_preview"}}
 <p class="backlink"><a href="/admin/feeds/{{.Feed.ID}}">&larr; {{if .Feed.Title}}{{.Feed.Title}}{{else}}Feed{{end}}</a>{{if .Item.URL}} &middot; <a class="btn btn-sm" href="/admin/rules/picker?item={{.Item.ID}}">Pick rule</a>{{end}}</p>
-<div class="detail-head">
+<div class="detail-head{{if .Item.ImageURL}} has-thumb{{end}}">
+  {{if .Item.ImageURL}}
+  <figure class="item-thumb" data-img-wrap>
+    <img src="{{.Item.ImageURL}}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>
+  </figure>
+  {{end}}
+  <div class="detail-main">
   <h1>{{.Item.Title}}</h1>
   <p class="status-line">
     {{if .Item.URL}}<a href="{{.Item.URL}}" rel="noreferrer">{{.Item.URL}}</a>{{end}}
@@ -14,6 +20,7 @@
     <span class="muted small">Refetches this article with the site's current rules.</span>
   </div>
   {{end}}
+  </div>
 </div>
 
 <div class="preview-grid">
